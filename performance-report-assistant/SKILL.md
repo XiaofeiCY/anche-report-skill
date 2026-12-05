@@ -82,7 +82,7 @@ Do not present a repository as the only or default evidence source. Do not auto-
 
 **Git evidence**: see `references/intake-questions.md` for the branch/author confirmation workflow, and `references/git-evidence-rules.md` for collection rules (full-clone default, local fallback policy, pre-execution confirmation, expected metrics, evidence integrity). Run `scripts/collect_git_commits.py` without `--output` (stdout only) when no output location has been confirmed.
 
-**WeCom Smart Summary**: explicit opt-in only. Full automation requires the user-supervised authorization checklist from `references/wecom-smart-summary-collector.md`. Preferred preview flow: run full-auto without `--output` or `--output-json` so the verified result prints to stdout and temporary diagnostics are cleaned on success. Only pass `--output`/`--output-json` when the user explicitly requests a persistent WeCom result file.
+**WeCom Intelligent Assistant (大圆)**: explicit opt-in only. Full automation requires the user-supervised authorization checklist from `references/wecom-smart-summary-collector.md`. Preferred preview flow: run full-auto without `--output` or `--output-json` so the verified result prints to stdout and temporary diagnostics are cleaned on success. Only pass `--output`/`--output-json` when the user explicitly requests a persistent WeCom result file.
 
 **Multi-source orchestration**: track each source independently. One source failing must not block others. Present a source status summary before drafting.
 
@@ -150,7 +150,7 @@ With explicit output files (user explicitly requested persistent WeCom results):
 python -u scripts/collect_wecom_smart_summary.py --period "YYYY-MM-DD..YYYY-MM-DD" --output <absolute-path>.md --output-json <absolute-path>.json --screenshot-dir <absolute-run-dir>
 ```
 
-All modes: `--prompt-only` (print prompt, no files), `--probe-only` (read-only diagnostic, requires `--screenshot-dir`), `--semi-manual`, `--manual-input`. Full reference at `references/wecom-smart-summary-collector.md`.
+The default desktop route uses Intelligent Assistant (大圆) on macOS or Windows. Use `--entry-only` for a supervised entry test, `--probe-only` for read-only local diagnostics (requires `--screenshot-dir`), or `--prompt-only`, `--semi-manual`, and `--manual-input` for manual workflows. See `references/wecom-smart-summary-collector.md` for platform prerequisites, known client limitations, and the legacy Windows opt-in flag.
 
 ### fill_excel_template.py
 

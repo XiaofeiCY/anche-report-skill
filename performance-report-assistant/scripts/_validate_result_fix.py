@@ -11,7 +11,7 @@ Validates:
 import sys, json, re
 from pathlib import Path
 
-PROJECT = Path("E:/work/performance-report-assistant-skill")
+PROJECT = Path(__file__).resolve().parents[2]
 V5_DIR = PROJECT / "outputs/wecom_runs/test_20260701_v5"
 V4_DIR = PROJECT / "outputs/wecom_runs/test_20260701_v4"
 V3_DIR = PROJECT / "outputs/wecom_runs/test_20260701_v3"
@@ -411,7 +411,7 @@ check("\"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\"" not in source.split("generate_f
 # Also verify the prompt-only output uses digits-only format
 import subprocess
 result = subprocess.run(
-    ["python", str(SCRIPT), "--prompt-only", "--period", "2026-06-22..2026-06-26"],
+    [sys.executable, str(SCRIPT), "--prompt-only", "--period", "2026-06-22..2026-06-26"],
     capture_output=True, text=True, timeout=30,
 )
 prompt_output = result.stdout

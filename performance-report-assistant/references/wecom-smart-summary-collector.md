@@ -1,6 +1,29 @@
-# WeCom Smart Summary Collector
+# WeCom Assistant and Smart Summary Collector
 
-Enterprise WeChat Windows client Smart Summary collector.
+## Current route: Intelligent Assistant (大圆)
+
+`collect_wecom_smart_summary.py` now defaults to the Intelligent Assistant on macOS and Windows. The collector identifies a WeCom-owned window and checks the Assistant heading, New Chat action, and composer. It reuses a verified open Assistant window, otherwise it attempts the configured hotkey and then a uniquely matched sidebar entry. The foreground window is checked before input and copying.
+
+- Install the platform dependencies with `python -m pip install -r scripts/requirements-wecom.txt` using Python 3.11 or newer. macOS needs Accessibility permission for the process that runs Python. The screenshot/OCR sidebar fallback and visual verification of an unlabeled send button also need Screen Recording permission. Windows uses UI Automation and the separately installed Interception Python module and driver.
+- macOS defaults to double Option, verified manually on the target Mac. On Windows, the hotkey defaults to off. Use `--assistant-hotkey` only for a binding verified in the target client. `--assistant-hotkey off` forces the sidebar route when no Assistant window is already open.
+- When a shortcut and the current sidebar controls do not locate the Assistant, the collector tries to enlarge the main window once, reads its updated geometry, and checks the sidebar controls before OCR. Windows uses the native maximize action. macOS uses the current display's usable area in the existing desktop space. A recognized Assistant popup can receive its own enlargement attempt if the controls are incomplete. Each subsequent click is based on freshly verified control bounds.
+- The Collector starts a new session and checks the prompt marker inside the composer before submitting. It only accepts copied content from the current response, with the exact run marker on the first line. `--assistant-enter-sends` is available for a locally verified Enter-to-send configuration when the text label on the Send control is unavailable.
+- The date range is supplied in the prompt. Where specific sources are needed, repeat `--assistant-context "<visible source label>"` to require those labels above the composer. This verifies currently selected sources; the current implementation does not operate an unverified source picker. The exact set of messages retrieved by WeCom is not observable from the clipboard marker, so review the returned content before using it as report evidence.
+- `--probe-only` requires an explicit absolute `--screenshot-dir` and inspects local window/control structure without activating a window or sending inputs. `--entry-only` opens and validates the Assistant and exits before entering a prompt. Both retain the per-run diagnostics.
+- Full collection prints the result to stdout by default. Explicit result paths must be absolute. Every live run requires fresh user authorization and active supervision; the state machine runs without interactive questions. Safe failure writes a bounded diagnostic run with the failed stage. macOS shortcut entry, narrow-window enlargement, sidebar entry, separate-window handoff, and uninterrupted full runs with synthetic and real monthly content passed live acceptance. Explicit conversation selection has pending live acceptance. Windows live acceptance is deferred until a test environment is available.
+- Long requests use the same submitted prompt and marker. The local collector polls without calling a model, records the three-minute checkpoint in its run trace, and waits within the total runtime limit (30 minutes by default). It waits for a stable response with no execution signal, then scrolls only the verified answer's result area and checks the clipboard marker. Set `--global-budget-seconds` to the duration authorized for the run. `--max-wait-seconds` can impose an earlier generation deadline.
+- Exit code `75` indicates a submitted request with a pending result. The trace records the PRAS marker. To retrieve it in a separately authorized run, keep the original conversation open and use `--resume-fingerprint <PRAS-ID>` with the original `--period`. This mode checks that conversation for the original prompt and continues waiting/copying without opening a new conversation or sending another prompt.
+
+Example commands, subject to the authorization rules above:
+
+```text
+python -u scripts/collect_wecom_smart_summary.py --entry-only
+python -u scripts/collect_wecom_smart_summary.py --period "YYYY-MM-DD..YYYY-MM-DD"
+```
+
+## Legacy route: Windows Smart Summary
+
+The remaining sections document the retained legacy implementation. Use `--legacy-smart-summary` with a Windows client that still has the original Smart Summary screen. The legacy flags and historical validation details below refer to that route.
 
 This collector is a user-supervised desktop automation path. Do not describe it as unattended, generally stable across environments, cross-platform, or compatible with all WeCom UI variants.
 

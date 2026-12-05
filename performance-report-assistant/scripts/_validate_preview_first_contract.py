@@ -688,7 +688,7 @@ if test_wecom_runs.exists():
 # ---------------------------------------------------------------------------
 # 14. Main-Level Mocked Lifecycle Tests (unhandled exception diagnostic retention)
 # ---------------------------------------------------------------------------
-section("14. Main-Level Mocked Lifecycle Tests")
+section("14. Legacy Windows Main-Level Mocked Lifecycle Tests")
 
 if wecom_mod is None:
     skip("All main-level lifecycle tests — module import failed")
@@ -697,10 +697,12 @@ else:
 
     _orig_run_automation = wecom_mod.run_automation
     _orig_check_deps = wecom_mod.check_automation_dependencies
+    _orig_require_windows = wecom_mod.require_windows
     _orig_create_dir = wecom_mod._create_temp_run_dir
 
     # No-op the dependency check so main() doesn't sys.exit(1) on missing deps.
     wecom_mod.check_automation_dependencies = lambda: None
+    wecom_mod.require_windows = lambda: None
 
     test_tmp = Path(tempfile.mkdtemp())
     own(test_tmp)
@@ -763,6 +765,7 @@ else:
         wecom_mod.run_automation = _mock_success
         sys.argv = [
             "collect_wecom_smart_summary.py",
+            "--legacy-smart-summary",
             "--period", "2026-07-14..2026-07-18",
         ]
 
@@ -794,6 +797,7 @@ else:
         wecom_mod.run_automation = _mock_early_exc
         sys.argv = [
             "collect_wecom_smart_summary.py",
+            "--legacy-smart-summary",
             "--period", "2026-07-14..2026-07-18",
         ]
 
@@ -834,6 +838,7 @@ else:
         wecom_mod.run_automation = _mock_mid_exc
         sys.argv = [
             "collect_wecom_smart_summary.py",
+            "--legacy-smart-summary",
             "--period", "2026-07-14..2026-07-18",
         ]
 
@@ -960,6 +965,7 @@ else:
     finally:
         wecom_mod.run_automation = _orig_run_automation
         wecom_mod.check_automation_dependencies = _orig_check_deps
+        wecom_mod.require_windows = _orig_require_windows
         wecom_mod._create_temp_run_dir = _orig_create_dir
         sys.argv = _orig_argv
         # Clean test_tmp (isolated test dirs for 14d/14e).

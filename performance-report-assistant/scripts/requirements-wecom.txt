@@ -1,7 +1,7 @@
-# Python dependencies for WeCom Smart Summary collector
+# Python dependencies for WeCom desktop collection (Python 3.11+)
 # Install: pip install -r requirements-wecom.txt
 #
-# IMPORTANT: The `interception` Python module and the Interception driver
+# Windows only: the `interception` Python module and the Interception driver
 # are NOT installable via pip. They must be installed separately:
 #   - Download and install the Interception driver from:
 #     https://github.com/oblitum/Interception/releases
@@ -9,10 +9,13 @@
 #   - Reboot the machine after driver installation.
 #   - Verify: python -c "import interception; interception.auto_capture_devices()"
 
-easyocr==1.7.2
+easyocr==1.7.2; sys_platform == "win32"
 numpy==2.4.6
 pillow==12.2.0
 pyperclip==1.11.0
-uiautomation==2.0.29
-opencv-python
+uiautomation==2.0.29; sys_platform == "win32"
+opencv-python; sys_platform == "win32"
 rapidocr-onnxruntime
+pyobjc-framework-ApplicationServices; sys_platform == "darwin"
+pyobjc-framework-Cocoa; sys_platform == "darwin"
+pyobjc-framework-Quartz; sys_platform == "darwin"

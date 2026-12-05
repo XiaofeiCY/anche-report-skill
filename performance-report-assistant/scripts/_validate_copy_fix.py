@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-PROJECT = Path("E:/work/performance-report-assistant-skill")
+PROJECT = Path(__file__).resolve().parents[2]
 QIYG_DIR = PROJECT / "outputs/wecom_runs/20260702-161414-QIYG"
 ZWS5_DIR = PROJECT / "outputs/wecom_runs/20260702-162441-ZWS5"
 SCRIPT = PROJECT / "performance-report-assistant/scripts/collect_wecom_smart_summary.py"

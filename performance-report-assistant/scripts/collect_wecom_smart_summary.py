@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Collect Enterprise WeChat Smart Summary evidence on Windows.
+"""Collect Enterprise WeChat Assistant evidence on macOS and Windows.
 
 Supervised full-auto visual state machine with:
 - Window normalization
@@ -46,6 +46,7 @@ DEFAULT_PROMPT_BODY = (
 )
 
 GLOBAL_BUDGET_SECONDS_DEFAULT = 300
+ASSISTANT_BUDGET_SECONDS_DEFAULT = 1800
 
 MAX_RECOVERY_CYCLES = 8
 CYCLE_MAX_REPEATS = 3
@@ -3814,8 +3815,94 @@ def write_json(
 # ---------------------------------------------------------------------------
 
 
+def run_assistant_mode(args: argparse.Namespace) -> int:
+    from wecom_assistant import AssistantError, AssistantPending, AssistantRun, make_desktop
+
+    if args.screenshot_dir:
+        _require_explicit_output_dir(args.screenshot_dir, "assistant")
+        run_id = generate_run_id()
+        run_dir = Path(args.screenshot_dir) / run_id
+        run_dir.mkdir(parents=True, exist_ok=False)
+    else:
+        run_dir, run_id = _create_temp_run_dir()
+
+    trace = TraceLogger(run_dir)
+    trace.log(run_id=run_id, platform=sys.platform, stage="preflight")
+    print(f"企微诊断目录：{run_dir}", flush=True)
+    stage = "preflight"
+    fingerprint = args.resume_fingerprint or ""
+    try:
+        desktop = make_desktop(args)
+        if args.probe_only:
+            for window in desktop.windows():
+                controls = desktop.controls(window)
+                trace.log(
+                    stage="probe", bounds=window.box,
+                    assistant=AssistantRun.assistant_page(window, controls),
+                    controls=[
+                        {"role": c.role, "bounds": c.box, "enabled": c.enabled}
+                        for c in controls if c.role in {"editor", "button"}
+                    ],
+                )
+            print(f"企微：已完成只读窗口探针。诊断保留在 {run_dir}", flush=True)
+            return 0
+
+        run = AssistantRun(desktop, trace, args)
+        _print_countdown(3)
+        try:
+            if args.resume_fingerprint:
+                fingerprint = args.resume_fingerprint
+                result = run.resume(fingerprint)
+            else:
+                window = run.open()
+                if args.entry_only:
+                    trace.log(stage=run.stage, event="assistant_window_verified")
+                    print(f"企微：已确认大圆窗口。没有输入或生成。诊断保留在 {run_dir}", flush=True)
+                    return 0
+                fingerprint = generate_fingerprint()
+                prompt = make_fingerprint_instruction(fingerprint) + "\n" + load_prompt(args)
+                result = run.collect(window, prompt, fingerprint)
+        finally:
+            stage = run.stage
+
+        stage = "output"
+        if args.output:
+            write_markdown(args.output, args.scenario, args.period, "desktop_automation", result, fingerprint)
+            print(f"Markdown saved: {args.output}", flush=True)
+        else:
+            print(result, flush=True)
+        if args.output_json:
+            write_json(args.output_json, args.scenario, args.period, "desktop_automation", result, fingerprint)
+            print(f"JSON saved: {args.output_json}", flush=True)
+    except AssistantPending as exc:
+        trace.log(stage=stage, status="pending", fingerprint=fingerprint, reason=str(exc))
+        print(f"企微待取回：{exc}。诊断保留在 {run_dir}", flush=True)
+        return 75
+    except (AssistantError, OSError, ImportError, KeyboardInterrupt) as exc:
+        reason = "用户中止" if isinstance(exc, KeyboardInterrupt) else str(exc)
+        trace.log(stage=stage, status="failed", reason=reason)
+        _write_failure_summary(reason, stage, str(run_dir))
+        print(f"企微采集停止（{stage}）：{reason}。诊断保留在 {run_dir}", flush=True)
+        return 130 if isinstance(exc, KeyboardInterrupt) else 1
+    except Exception as exc:
+        _write_unhandled_failure_summary(str(run_dir), type(exc), exc)
+        trace.log(stage=stage, status="failed", error_type=type(exc).__name__)
+        print(f"企微采集停止（{stage}，{type(exc).__name__}）。诊断保留在 {run_dir}", flush=True)
+        return 1
+
+    if args.diagnostics_policy == "on-failure":
+        if _cleanup_run_diagnostics(str(run_dir)) and not args.screenshot_dir:
+            try:
+                run_dir.parent.rmdir()
+            except OSError:
+                pass
+    else:
+        print(f"企微：诊断已保留在 {run_dir}", flush=True)
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Collect Enterprise WeChat Smart Summary evidence on Windows.")
+    parser = argparse.ArgumentParser(description="Collect Enterprise WeChat Assistant evidence on macOS and Windows.")
     parser.add_argument("--scenario", default="weekly-summary", help="Report scenario tag.")
     parser.add_argument("--period", default="", help="Report period, e.g. '2026-06-22..2026-06-26'.")
     parser.add_argument("--prompt-file", help="Read smart summary prompt from file instead of default.")
@@ -3829,30 +3916,55 @@ def main() -> int:
     parser.add_argument("--probe-only", action="store_true",
                         help="Read-only diagnostic mode: capture, OCR, classify; no clicks, pastes, or copies.")
     parser.add_argument("--entry-only", action="store_true",
-                        help="Supervised entry acceptance only: locate/click/verify Smart Summary; no paste, generation, or copy.")
+                        help="Supervised entry acceptance: open and verify the Assistant without submitting a prompt.")
+    parser.add_argument("--assistant-hotkey", choices=["off", "double-option", "double-ctrl", "shift-alt-d"],
+                        help="Verified local Assistant shortcut. Default: double-option on macOS, off on Windows.")
+    parser.add_argument("--assistant-enter-sends", action="store_true",
+                        help="Allow Enter in the verified composer when this client has been verified to send with Enter.")
+    parser.add_argument("--assistant-context", action="append", default=[], metavar="LABEL",
+                        help="Require this exact source label above the composer. Repeat for multiple labels.")
+    parser.add_argument("--resume-fingerprint", metavar="PRAS-ID",
+                        help="Recover the matching response from the already opened Assistant conversation without resubmitting.")
+    parser.add_argument("--legacy-smart-summary", action="store_true",
+                        help="Opt in to the former Windows Smart Summary collector for clients that still provide it.")
     parser.add_argument("--from-clipboard", action="store_true", help="With --manual-input: read text from clipboard.")
     parser.add_argument("--screenshot-dir", default="",
                         help="Absolute path for diagnostic run directory (required for probe/full-auto modes).")
     parser.add_argument("--diagnostics-policy", default="on-failure", choices=["on-failure", "keep"],
                         help="Diagnostics retention policy: 'on-failure' (default) cleans run diagnostics on success, "
                              "'keep' always retains diagnostics.")
-    parser.add_argument("--max-wait-seconds", type=int, default=180,
-                        help="Hard upper limit for summary generation wait (default 180).")
+    parser.add_argument("--max-wait-seconds", type=int,
+                        help="Optional additional generation limit. Legacy mode defaults to 180 seconds.")
     parser.add_argument("--stable-seconds", type=int, default=15,
                         help="Seconds of stable result text before attempting copy (default 15).")
     parser.add_argument("--timeout", type=int, default=120,
                         help="Deprecated. Use --max-wait-seconds instead.")
     parser.add_argument("--poll-interval", type=int, default=3,
-                        help="Seconds between OCR poll checks (default 3).")
-    parser.add_argument("--global-budget-seconds", type=int, default=GLOBAL_BUDGET_SECONDS_DEFAULT,
-                        help="Global time budget for the entire automation run (default 300).")
+                        help="Seconds between local result checks (default 3).")
+    parser.add_argument("--global-budget-seconds", type=int,
+                        help="Total runtime limit (default 1800 for Assistant, 300 for legacy).")
     args = parser.parse_args()
+    if args.global_budget_seconds is None:
+        args.global_budget_seconds = (
+            GLOBAL_BUDGET_SECONDS_DEFAULT if args.legacy_smart_summary else ASSISTANT_BUDGET_SECONDS_DEFAULT
+        )
+    if args.max_wait_seconds is None:
+        args.max_wait_seconds = 180 if args.legacy_smart_summary else args.global_budget_seconds
+    if args.resume_fingerprint:
+        import re
+
+        if not re.fullmatch(r"PRAS-\d{8}-\d{6}-\d{4}", args.resume_fingerprint):
+            parser.error("--resume-fingerprint requires a valid PRAS run marker")
+        if any((args.entry_only, args.probe_only, args.prompt_only, args.semi_manual, args.manual_input,
+                args.legacy_smart_summary, args.prompt_file, args.from_clipboard)):
+            parser.error("--resume-fingerprint must be used with the current Assistant conversation")
 
     if args.entry_only:
         if any((args.prompt_only, args.probe_only, args.semi_manual, args.manual_input,
                 args.output, args.output_json, args.from_clipboard)):
             parser.error("--entry-only cannot be combined with other modes or result outputs")
-        return run_entry_only(args)
+        if args.legacy_smart_summary:
+            return run_entry_only(args)
 
     # Require absolute paths for all file-writing outputs.
     # The current working directory may be an unrelated business repository.
@@ -3868,6 +3980,16 @@ def main() -> int:
 
     if args.semi_manual:
         return run_semi_manual(args)
+
+    if not args.manual_input and not args.legacy_smart_summary:
+        if args.probe_only and not args.screenshot_dir:
+            parser.error("--probe-only requires --screenshot-dir")
+        if args.probe_only and (args.output or args.output_json):
+            parser.error("--probe-only cannot be combined with result outputs")
+        if (args.global_budget_seconds <= 0 or args.max_wait_seconds <= 0 or args.poll_interval <= 0
+                or args.stable_seconds < 0):
+            parser.error("time budgets and polling interval must be positive; --stable-seconds must be nonnegative")
+        return run_assistant_mode(args)
 
     if args.probe_only:
         return run_probe_only(args)
